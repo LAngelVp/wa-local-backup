@@ -1,0 +1,32 @@
+{
+  "name": "wa-backup-ingest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.24.0" },
+  "scripts": {
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "build": "node node_modules/typescript/bin/tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "migrate": "node dist/migrate.js",
+    "device": "node dist/device.js",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "busboy": "1.6.0",
+    "dotenv": "17.2.3",
+    "express": "4.22.3",
+    "helmet": "8.1.0",
+    "nodemailer": "11.4.1",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/busboy": "1.5.5",
+    "@types/express": "4.17.25",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "smtp-server": "3.23.4",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_DB: wa_backup
+      POSTGRES_USER: wa_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configurar POSTGRES_PASSWORD en el entorno privado}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - wa_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "wa_owner", "-d", "wa_backup"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    profiles: [api]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8443
+      DATABASE_URL: postgresql://wa_api@postgres:5432/wa_backup
+      PGPASSWORD: ${WA_API_PASSWORD:-}
+      STORAGE_DIR: /var/lib/wa-storage
+      TLS_CERT_FILE: /run/wa-config/server-cert.pem
+      TLS_KEY_FILE: /run/wa-config/server-key.pem
+      APP_MANIFEST_FILE: /run/wa-config/release.json
+      APK_ORIGIN: ${APK_ORIGIN:-https://releases.example.invalid}
+      SMTP_HOST: ${SMTP_HOST:-smtp.example.invalid}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-backup@example.invalid}
+      MAIL_TO: ${MAIL_TO:-operator@example.invalid}
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - wa_storage:/var/lib/wa-storage
+      - ./private:/run/wa-config:ro
+volumes:
+  wa_pgdata:
+  wa_storage:

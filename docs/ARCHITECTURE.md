@@ -103,6 +103,10 @@ Para revisar una rama sin publicar una release, el workflow manual permite selec
 
 En Fase 3, `.env.example` dará **nombres y ejemplos no secretos** para conexión PostgreSQL, `STORAGE_DIR`, SMTP/remitente/destinatario y ubicación del manifiesto de actualización. Docker Compose expondrá PostgreSQL de desarrollo solo en loopback, con volumen persistente. El operador definirá retención, respaldo conjunto de volumen/base y restauración probada antes de custodiar datos reales.
 
+El proceso Node termina TLS directamente y no confía en `X-Forwarded-Proto`. Producción requiere un volumen POSIX privado con enlaces duros y `fsync` de directorios; el arranque falla si no puede garantizarlo. La migración inicial es explícita y transaccional, una vez por base vacía. Para altas, rotaciones y bajas el operador usa una herramienta local con un rol separado, nunca una cuarta ruta: el UUID es público, el token entra por stdin y solo se conserva su digest. Una rotación no rehabilita dispositivos deshabilitados. El correo usa TLS implícito o STARTTLS obligatorio. No hay semillas, certificados ni contraseñas de demostración en producción.
+
+Los tests de contrato usan conexiones HTTPS con certificado sintético verificado, un esquema aleatorio en PostgreSQL 16.16 y un volumen temporal. Pueden usar binarios aislados o una base de pruebas dedicada en loopback; nunca toman `DATABASE_URL` operacional como fallback. En Windows, solo el arnés sustituye el `fsync` de directorio que el sistema no ofrece a Node. No confundir esos resultados con una prueba de resistencia a pérdida de alimentación en el volumen de producción.
+
 ## Compilación y distribución en la nube
 
 1. En Fase 1 crear el workflow con `workflow_dispatch` y `push` a `main` filtrado por `android-app/**`. Firmar únicamente una revisión confiable de `main`, también en dispatch manual. Permiso mínimo `contents: read`; nunca exponer Secrets en builds de contribuciones no confiables.
