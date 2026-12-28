@@ -1,0 +1,13 @@
+/.sf/
+.gradle/
+.kotlin/
+build/
+local.properties
+key.properties
+*.jks
+*.keystore
+*.jks.b64
+*.jks.base64
+*.jks.gpg
+*.apk
+*.apk.sha256

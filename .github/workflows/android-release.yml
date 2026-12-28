@@ -1,0 +1,100 @@
+name: Release Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android-app/**']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: android-app
+    env:
+      BUILD_TOOLS_VERSION: '34.0.0'
+
+    steps:
+      - name: Obtener la revisión del evento
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar Temurin 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+
+      - name: Preparar el SDK de Android
+        run: |
+          set -euo pipefail
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' "build-tools;$BUILD_TOOLS_VERSION"
+
+      - name: Comprobar debug sin credenciales de release
+        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache
+
+      - name: Compilar y firmar release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Falta ANDROID_KEYSTORE_BASE64}" "${KEYSTORE_PASSWORD:?Falta KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Falta KEY_ALIAS}" "${KEY_PASSWORD:?Falta KEY_PASSWORD}"
+          umask 077
+          KEYSTORE_PATH=$(mktemp --suffix=.jks "${RUNNER_TEMP:?}/wa-signing.XXXXXXXX")
+          export KEYSTORE_PATH
+          trap 'rm -f -- "$KEYSTORE_PATH"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          unset ANDROID_KEYSTORE_BASE64
+          [[ -s "$KEYSTORE_PATH" ]]
+          gradle assembleRelease --no-daemon --no-configuration-cache --no-build-cache
+
+      - name: Verificar firmante y checksum del APK
+        working-directory: android-app/app/build/outputs/apk/release
+        env:
+          EXPECTED_SIGNER_SHA256: ${{ vars.ANDROID_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          apk=app-release.apk
+          [[ -s "$apk" ]]
+          if [[ ! ${EXPECTED_SIGNER_SHA256:-} =~ ^[A-Fa-f0-9]{64}$ ]]; then
+            printf '%s\n' 'Configurar la variable pública ANDROID_SIGNER_SHA256 con 64 dígitos hexadecimales.' >&2
+            exit 1
+          fi
+          report=$("${ANDROID_HOME:?}/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --print-certs "$apk")
+          signer=$(awk -F': ' '/^Signer #[0-9]+ certificate SHA-256 digest: / {print $2}' <<< "$report")
+          if [[ ${signer,,} != "${EXPECTED_SIGNER_SHA256,,}" ]]; then
+            printf '%s\n' 'El APK no tiene exactamente el firmante de release custodiado.' >&2
+            exit 1
+          fi
+          sha256sum -- "$apk" > "$apk.sha256"
+          sha256sum --check --strict -- "$apk.sha256"
+
+      - name: Publicar solo APK y checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            android-app/app/build/outputs/apk/release/app-release.apk
+            android-app/app/build/outputs/apk/release/app-release.apk.sha256
+          if-no-files-found: error
+          compression-level: 0
