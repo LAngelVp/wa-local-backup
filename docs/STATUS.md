@@ -1,6 +1,6 @@
 # Estado del monorepo
 
-**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. Fase 2 implementada; tras el timeout del run #3, la corrección del CI está pendiente de revalidación en Actions y de revisión del titular.** Fase 3 no autorizada.
+**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. Fase 2 implementada; la corrección de tipos de `BackupWorker` está pendiente de recompilación en Actions, matriz API 34/35 y revisión del titular.** Fase 3 no autorizada.
 
 ## Checklist y compuertas
 
@@ -60,10 +60,14 @@
 **CI, run #3:** el titular reportó salida `124` en ambas APIs tras iniciar el daemon ADB, antes de ejecutar Gradle. El script anterior esperaba 180 s en `adb wait-for-device` y no imprimía el log del emulador al fallar. El mensaje de ADB no identifica por sí solo si la causa fue KVM, gráficos u otro problema de arranque.
 
 - **Corrección:** el [workflow](../.github/workflows/android-release.yml) ejecuta las JVM antes del AVD en cada API. El [driver](../android-app/ci/platform-check.sh) exige las siete JVM correctas, comprueba KVM y aceleración, inicia ADB y usa arranque en frío con `swiftshader_indirect`. El presupuesto de arranque es de 720 s, con consultas individuales acotadas. Si falla desde el lanzamiento, el grupo «Diagnóstico del AVD» muestra el log y los dispositivos ADB sin reemplazar el código de error.
-- **Comprobado en Git Bash:** `bash -n`, `actionlint 1.7.7`, orden de pasos y `git diff --check`. Con dobles se reprodujo el `124` silencioso anterior y se comprobaron cuatro rutas corregidas: arranque tardío con gestor de paquetes inicialmente no disponible, timeout `124`, proceso terminado con `37` y fallo posterior con `43`. Se comprobaron los flags, la captura de ambos flujos y el volcado en los fallos incluso si el diagnóstico ADB también falla. No se ha ejecutado la revisión corregida con Gradle, KVM o un AVD real.
+- **Comprobado en Git Bash:** `bash -n`, `actionlint 1.7.7`, orden de pasos y `git diff --check`. Con dobles se reprodujo el `124` silencioso anterior y se comprobaron cuatro rutas corregidas: arranque tardío con gestor de paquetes inicialmente no disponible, timeout `124`, proceso terminado con `37` y fallo posterior con `43`. Se comprobaron los flags, la captura de ambos flujos y el volcado en los fallos incluso si el diagnóstico ADB también falla. Ese ensayo local no ejecutó Gradle, KVM ni un AVD real.
+
+**Compilación posterior:** según el titular, el paso JVM previo al AVD llegó a `:app:compileDebugKotlin` y falló con `state` no resuelto y `Any` donde se requería `Reason`. En [BackupWorker.kt](../android-app/app/src/main/java/dev/appmovilback/backup/BackupWorker.kt), la operación de encolar telemetría ya no aporta el valor de la rama de cancelación: tras intentar registrarla, se relanza la excepción original. Tanto el motivo del escaneo como el que se persiste tienen tipo explícito `Reason`. No cambian los estados de salud ni la política de reintentos.
+
+Se comparó esa rama antes y después y se revisaron las 11 fuentes Kotlin de Fase 2 (8 de la app, 1 JVM y 2 instrumentadas), incluidos los resultados de `try` y las cláusulas `finally`. No se encontró otro caso del mismo patrón. Esta comprobación es estática; no se ejecutaron el compilador Kotlin, JUnit ni un AVD con la corrección local.
 
 ## Próximo paso
 
-1. Una vez publicada la corrección, iniciar **un run nuevo** en **Actions > Release Android > Run workflow**, seleccionar la revisión corregida y activar **`platform_checks`**. Reejecutar el run #3 usaría su revisión anterior. El modo de revisión no usa Secrets de firma, no genera una release y conserva los XML por API; una release de `main` sigue exigiendo ambas APIs para su propio commit.
+1. Una vez publicada la corrección de tipos, iniciar **un run nuevo** en **Actions > Release Android > Run workflow** con **`platform_checks`**. Comprobar que `:app:compileDebugKotlin` y las JVM pasan antes del AVD y que la instrumentación pasa en ambas APIs. Reejecutar un run anterior no prueba estos cambios. El modo de revisión no usa Secrets de firma ni publica una release.
 2. Registrar aquí URL/ID, SHA del commit y resultado de ambas APIs; revisar fallos de compilación, ejecución o límites del dispositivo si los hay. No sustituir esta evidencia por el run verde de Fase 1. La prueba contra el backend real corresponde a la integración posterior, no a estas fixtures.
 3. **Detenerse para revisión del titular.** Ni la implementación ni un run verde autorizan por sí mismos iniciar la Fase 3.

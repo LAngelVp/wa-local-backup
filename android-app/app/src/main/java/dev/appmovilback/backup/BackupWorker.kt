@@ -90,7 +90,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val uri = Uri.parse(tree)
         val api = ApiClient()
         var retry = false
-        val reason = try {
+        val reason: Reason = try {
             withTimeoutOrNull(TimeUnit.MINUTES.toMillis(270)) {
                 val attempt = this
                 var renewal: Job? = null
@@ -126,7 +126,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     store.record(dest, stopped)
                     BackupSchedule.delivery(applicationContext)
                 }
-            } finally { throw cancelled }
+            } catch (reportFailure: Throwable) {
+                if (reportFailure !== cancelled) cancelled.addSuppressed(reportFailure)
+            }
+            throw cancelled
         } catch (problem: BackupProblem) {
             store.restrict(dest, problem, profile)
             retry = problem.retryable
@@ -137,9 +140,15 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } catch (_: SecurityException) {
             Reason.LOCAL_IO
         }
-        val finalReason = if (reason.state == "UPLOAD_ERROR") {
-            try { withTimeoutOrNull(5_000) { withSafSource(applicationContext, uri) { it.checkAccess() } }; reason }
-            catch (problem: BackupProblem) { problem.reason } catch (_: IOException) { reason }
+        val finalReason: Reason = if (reason.state == "UPLOAD_ERROR") {
+            try {
+                withTimeoutOrNull(5_000) { withSafSource(applicationContext, uri) { it.checkAccess() } }
+                reason
+            } catch (problem: BackupProblem) {
+                problem.reason
+            } catch (_: IOException) {
+                reason
+            }
         } else reason
         store.record(dest, finalReason)
         BackupSchedule.delivery(applicationContext)
