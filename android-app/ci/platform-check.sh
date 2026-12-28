@@ -99,14 +99,35 @@ wait_for_boot 720
 [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == "$ANDROID_API" ]]
 installed=$(adb shell pm list packages com.whatsapp)
 [[ -z $installed ]]
-fixture=/sdcard/Android/media/com.whatsapp/WhatsApp/Databases
-adb shell "test ! -e '$fixture' && mkdir -p '$fixture'"
+[[ $(adb shell getprop ro.debuggable | tr -d '\r') == 1 && $(adb shell am get-current-user | tr -d '\r') == 0 ]] || {
+  printf '%s\n' '::error::El fixture requiere un AVD depurable con usuario principal 0.' >&2
+  exit 1
+}
+wait_for_adb_uid() {
+  local expected=$1 deadline=$((SECONDS + 30)) uid
+  while (( SECONDS < deadline )); do
+    if uid=$(timeout --kill-after=2s 5s adb shell id -u 2>/dev/null) && [[ ${uid%$'\r'} == "$expected" ]]; then return 0; fi
+    sleep 1
+  done
+  printf '::error::ADB no recuperó la conexión con UID %s.\n' "$expected" >&2
+  return 1
+}
+fixture=Android/media/com.whatsapp/WhatsApp/Databases
+fixture_file="/data/media/0/$fixture/msgstore-fixture.db.crypt15"
+adb root
+wait_for_adb_uid 0
+adb shell "test ! -e '/data/media/0/$fixture' && mkdir -p '/sdcard/$fixture'"
 if [[ $ANDROID_API == 35 ]]; then
-  adb shell "truncate -s 805306368 '$fixture/msgstore-fixture.db.crypt15'"
+  adb shell "truncate -s 805306368 '$fixture_file'"
+else
+  adb shell "printf abc > '$fixture_file'"
+fi
+adb shell "chown media_rw:media_rw '$fixture_file' && chmod 0660 '$fixture_file'"
+adb unroot
+wait_for_adb_uid 2000
+if [[ $ANDROID_API == 35 ]]; then
   adb shell device_config put activity_manager data_sync_fgs_timeout_duration 1500
   [[ $(adb shell device_config get activity_manager data_sync_fgs_timeout_duration | tr -d '\r') == 1500 ]]
-else
-  adb shell "printf abc > '$fixture/msgstore-fixture.db.crypt15'"
 fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
