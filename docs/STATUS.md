@@ -1,6 +1,6 @@
 # Estado del monorepo
 
-**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. Fase 2 implementada; la corrección de tipos de `BackupWorker` está pendiente de recompilación en Actions, matriz API 34/35 y revisión del titular.** Fase 3 no autorizada.
+**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. Fase 2 implementada; pendiente de verificar el arranque de `phase2` y las pruebas en API 34/35 en Actions, y de revisión del titular.** Fase 3 no autorizada.
 
 ## Checklist y compuertas
 
@@ -66,8 +66,10 @@
 
 Se comparó esa rama antes y después y se revisaron las 11 fuentes Kotlin de Fase 2 (8 de la app, 1 JVM y 2 instrumentadas), incluidos los resultados de `try` y las cláusulas `finally`. No se encontró otro caso del mismo patrón. Esta comprobación es estática; no se ejecutaron el compilador Kotlin, JUnit ni un AVD con la corrección local.
 
+**Arranque del AVD:** según el diagnóstico reportado por el titular, en API 34 y 35 el emulador no reconoció `phase2` porque no encontró `phase2.ini`. El [driver](../android-app/ci/platform-check.sh) exporta `ANDROID_USER_HOME="$HOME/.android"` y `ANDROID_AVD_HOME="$HOME/.android/avd"` para ambas herramientas, crea el directorio antes de `avdmanager create avd` y detiene el arranque si no existe `$ANDROID_AVD_HOME/phase2.ini`. Pasaron `bash -n android-app/ci/platform-check.sh` y `git diff --check` en Git Bash; no se arrancó un AVD localmente.
+
 ## Próximo paso
 
-1. Una vez publicada la corrección de tipos, iniciar **un run nuevo** en **Actions > Release Android > Run workflow** con **`platform_checks`**. Comprobar que `:app:compileDebugKotlin` y las JVM pasan antes del AVD y que la instrumentación pasa en ambas APIs. Reejecutar un run anterior no prueba estos cambios. El modo de revisión no usa Secrets de firma ni publica una release.
+1. Verificar en Actions el run del commit que corrige el directorio del AVD: `phase2` debe arrancar y la instrumentación debe pasar en ambas APIs. Para revisión manual sin publicar release, usar **`platform_checks`** sobre esa revisión. Reejecutar un run de un commit anterior no prueba este ajuste.
 2. Registrar aquí URL/ID, SHA del commit y resultado de ambas APIs; revisar fallos de compilación, ejecución o límites del dispositivo si los hay. No sustituir esta evidencia por el run verde de Fase 1. La prueba contra el backend real corresponde a la integración posterior, no a estas fixtures.
 3. **Detenerse para revisión del titular.** Ni la implementación ni un run verde autorizan por sí mismos iniciar la Fase 3.

@@ -77,9 +77,16 @@ check_suite BackupScannerTest 7 app/build/test-results/testDebugUnitTest/TEST-*.
 if [[ ! -c /dev/kvm ]]; then printf '%s\n' '::error::El runner no ofrece el dispositivo /dev/kvm.' >&2; exit 1; fi
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm; fi
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then printf '%s\n' '::error::El runner no puede leer y escribir /dev/kvm.' >&2; exit 1; fi
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p -- "$ANDROID_AVD_HOME"
 "$sdk/sdkmanager" platform-tools emulator "$image"
 "$emulator" -accel-check
 printf 'no\n' | "$sdk/avdmanager" create avd --name phase2 --package "$image" --device pixel_2
+if [[ ! -f "$ANDROID_AVD_HOME/phase2.ini" ]]; then
+  printf '::error::avdmanager no creó %s/phase2.ini; no se iniciará el emulador.\n' "$ANDROID_AVD_HOME" >&2
+  exit 1
+fi
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
