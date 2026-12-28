@@ -4,12 +4,15 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.Settings
+import androidx.annotation.RequiresApi
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,12 +23,21 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.UUID
 import java.util.regex.Pattern
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.*
@@ -46,11 +58,12 @@ class AndroidPlatformTest {
         check(Build.VERSION.SDK_INT in 34..35)
         val store = BackupStore(context)
         check(store.profile() == null)
-        val dest = Destination.parse("https://127.0.0.1:1", UUID.randomUUID().toString(), "")
-        store.configure(dest, "A".repeat(43))
         val ui = UiDevice.getInstance(instrumentation)
         val picker = FixtureTreePicker(ui, context)
+        val stalledTlsPeer = if (Build.VERSION.SDK_INT == 35) ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")) else null
         try {
+            val dest = Destination.parse("https://127.0.0.1:${stalledTlsPeer?.localPort ?: 1}", UUID.randomUUID().toString(), "")
+            store.configure(dest, "A".repeat(43))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 picker.select()
@@ -64,16 +77,7 @@ class AndroidPlatformTest {
                     source.checkAccess(); assertEquals(listOf(FIXTURE_FILE), source.children().map { it.name })
                 }
                 if (Build.VERSION.SDK_INT == 35) {
-                    val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    withTimeout(90_000L) { while (notifications.activeNotifications.none { it.id == 4102 }) delay(25) }
-                    assertTrue(ui.pressHome())
-                    withTimeout(90_000L) { store.dashboard.first { it.reason == Reason.FGS_RESTRICTED } }
-                    withTimeout(30_000L) {
-                        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(BackupSchedule.TRANSFER).first { infos ->
-                            infos.any { it.stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT }
-                        }
-                    }
-                    withTimeout(10_000L) { while (notifications.activeNotifications.any { it.id == 4102 }) delay(100) }
+                    verifyDataSyncTimeout(context, scenario, store, ui)
                 } else {
                     withTimeout(90_000L) { store.dashboard.first { it.reason == Reason.NETWORK } }
                     scenario.recreate()
@@ -86,8 +90,86 @@ class AndroidPlatformTest {
                 assertTrue(File(context.cacheDir, "wa-snapshots").listFiles().orEmpty().isEmpty())
             }
         } finally {
+            stalledTlsPeer?.close()
             BackupSchedule.cancel(context)
             val tree = store.profile()?.tree; store.disconnect(); SafPermissionManager(context).release(tree)
+        }
+    }
+
+    @RequiresApi(35)
+    private suspend fun verifyDataSyncTimeout(context: Context, scenario: ActivityScenario<MainActivity>, store: BackupStore, ui: UiDevice): Unit = coroutineScope {
+        assertTrue("La prueba de cuota requiere targetSdk >= 35", context.applicationInfo.targetSdkVersion >= 35)
+        val manager = WorkManager.getInstance(context)
+        val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val component = "${context.packageName}/androidx.work.impl.foreground.SystemForegroundService"
+        val foregroundLine = Regex("""\bisForeground=true\s+foregroundId=4102\s+types=0x([0-9a-fA-F]+)\b""")
+        var foreground: Boolean? = null
+        var workId: UUID? = null
+        var lastInfos = emptyList<WorkInfo>()
+        var lastHealth: Reason? = null
+        var homeRequested = false
+        var sawSystemTimeout = false
+        var sawRestrictedHealth = false
+        var stage = "encolado de la transferencia"
+
+        fun expired(seconds: Int): Nothing {
+            val work = lastInfos.joinToString { "${it.id}: state=${it.state}, stopReason=${it.stopReason}, intentos=${it.runAttemptCount}" }
+            val quota = runCatching { ui.executeShellCommand("device_config get activity_manager data_sync_fgs_timeout_duration").trim() }
+                .getOrDefault("no disponible")
+            throw AssertionError("API 35: $seconds s esperando $stage; id=$workId; WorkInfo=[$work]; cuotaMs=$quota; " +
+                "últimoDataSync=$foreground; actividad=${scenario.state}; salud=$lastHealth; timeoutSO=$sawSystemTimeout")
+        }
+
+        suspend fun dataSyncActive(): Boolean? {
+            val dump = withContext(Dispatchers.IO) { ui.executeShellCommand("dumpsys -t 3 activity -a services $component") }
+            val types = foregroundLine.find(dump)?.groupValues?.get(1)?.toIntOrNull(16)
+            foreground = when {
+                types != null -> (types and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) != 0
+                "ACTIVITY MANAGER SERVICES" in dump && "TIMEOUT" !in dump -> false
+                else -> null
+            }
+            return foreground
+        }
+
+        val workUpdates = launch(start = CoroutineStart.UNDISPATCHED) {
+            manager.getWorkInfosForUniqueWorkFlow(BackupSchedule.TRANSFER).collect { infos ->
+                lastInfos = infos
+                if (workId == null) workId = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.id
+                if (homeRequested && infos.any { it.id == workId && it.stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT }) {
+                    sawSystemTimeout = true
+                }
+            }
+        }
+        val healthUpdates = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.dashboard.collect { state ->
+                lastHealth = state.reason
+                if (homeRequested && state.reason == Reason.FGS_RESTRICTED) sawRestrictedHealth = true
+            }
+        }
+        try {
+            val completed = withTimeoutOrNull(90_000L) {
+                BackupSchedule.now(context).await()
+                stage = "WorkInfo.RUNNING y servicio foreground de tipo dataSync"
+                while (workId == null || dataSyncActive() != true) delay(150L)
+                stage = "app en segundo plano tras pulsar Home"
+                homeRequested = true
+                assertTrue("API 35: no se pudo pulsar Home para $workId", ui.pressHome())
+                while (scenario.state.isAtLeast(Lifecycle.State.STARTED)) delay(100L)
+                stage = "STOP_REASON_FOREGROUND_SERVICE_TIMEOUT del mismo trabajo"
+                while (!sawSystemTimeout) delay(100L)
+                stage = "persistencia de FGS_RESTRICTED"
+                while (!sawRestrictedHealth) delay(100L)
+                stage = "cierre del servicio y retirada de la notificación"
+                val cleaned = withTimeoutOrNull(10_000L) {
+                    while (dataSyncActive() != false || notifications.activeNotifications.any { it.id == 4102 }) delay(150L)
+                    true
+                }
+                if (cleaned != true) expired(10)
+                true
+            }
+            if (completed != true) expired(90)
+        } finally {
+            workUpdates.cancel(); healthUpdates.cancel()
         }
     }
 }

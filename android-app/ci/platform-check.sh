@@ -6,6 +6,10 @@ image="system-images;android-${ANDROID_API};google_apis;x86_64"
 emulator="$ANDROID_HOME/emulator/emulator"
 emulator_log="${RUNNER_TEMP:?}/phase2-emulator.log"
 emulator_pid=''
+quota_key=data_sync_fgs_timeout_duration
+quota_ms=10000
+saved_quota=''
+saved_sync=''
 export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5554
 
 check_suite() {
@@ -34,6 +38,14 @@ finish() {
     if [[ -s $emulator_log ]]; then cat -- "$emulator_log"; else printf 'El emulador no escribió en %s.\n' "$emulator_log"; fi
     timeout --kill-after=2s 5s adb devices -l
     printf '::endgroup::\n'
+  fi
+  if [[ -n $saved_sync ]]; then
+    if [[ $saved_quota == null ]]; then
+      timeout 5s adb shell device_config delete activity_manager "$quota_key"
+    else
+      timeout 5s adb shell device_config put activity_manager "$quota_key" "$saved_quota"
+    fi
+    timeout 5s adb shell device_config set_sync_disabled_for_tests "$saved_sync"
   fi
   if [[ -n $emulator_pid ]]; then kill "$emulator_pid" 2>/dev/null; fi
   exit "$status"
@@ -118,17 +130,43 @@ adb root
 wait_for_adb_uid 0
 adb shell "test ! -e '/data/media/0/$fixture' && mkdir -p '/sdcard/$fixture'"
 if [[ $ANDROID_API == 35 ]]; then
-  adb shell "truncate -s 805306368 '$fixture_file'"
+  adb shell "truncate -s 67108864 '$fixture_file'"
 else
   adb shell "printf abc > '$fixture_file'"
 fi
 adb shell "chown media_rw:media_rw '$fixture_file' && chmod 0660 '$fixture_file'"
 adb unroot
 wait_for_adb_uid 2000
-if [[ $ANDROID_API == 35 ]]; then
-  adb shell device_config put activity_manager data_sync_fgs_timeout_duration 1500
-  [[ $(adb shell device_config get activity_manager data_sync_fgs_timeout_duration | tr -d '\r') == 1500 ]]
-fi
+
+configure_data_sync_quota() {
+  local mode effective='' deadline
+  mode=$(adb shell device_config get_sync_disabled_for_tests | tr -d '\r')
+  saved_quota=$(adb shell device_config get activity_manager "$quota_key" | tr -d '\r')
+  if [[ ! $mode =~ ^(none|persistent|until_reboot)$ || ! $saved_quota =~ ^(null|[0-9]+)$ ]]; then
+    printf '%s\n' '::error::No se pudieron leer los ajustes originales de DeviceConfig.' >&2
+    return 1
+  fi
+  saved_sync=$mode
+  adb shell device_config set_sync_disabled_for_tests persistent
+  adb shell device_config put activity_manager "$quota_key" "$quota_ms"
+  if [[ $(adb shell device_config get_sync_disabled_for_tests | tr -d '\r') != persistent ||
+        $(adb shell device_config get activity_manager "$quota_key" | tr -d '\r') != "$quota_ms" ]]; then
+    printf '%s\n' '::error::DeviceConfig no conservó la cuota dataSync o el bloqueo de sincronización.' >&2
+    return 1
+  fi
+  deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )); do
+    if effective=$(timeout 6s adb shell dumpsys -t 4 activity settings | tr -d '\r' |
+        awk -F= -v key="$quota_key" '$1 ~ "^[[:space:]]*" key "$" {print $2}') && [[ $effective == "$quota_ms" ]]; then
+      printf 'API 35: ActivityManager aplica %s=%s ms.\n' "$quota_key" "$effective"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '::error::ActivityManager no aplicó %s=%s ms (observado: %s).\n' "$quota_key" "$quota_ms" "${effective:-ausente}" >&2
+  return 1
+}
+if [[ $ANDROID_API == 35 ]]; then configure_data_sync_quota; fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.phase2Disposable=true --no-daemon --no-configuration-cache
