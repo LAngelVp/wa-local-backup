@@ -1,12 +1,12 @@
 # Estado del monorepo
 
-**Actualizado:** 2026-12-28. **Fase 0 aprobada. Fase 1 implementada; cierre pendiente de evidencia en GitHub Actions.** El titular autorizó el esqueleto, el workflow y los dos ajustes de D-08. Fase 2 y Fase 3 no están autorizadas.
+**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. Fase 2 implementada para revisión; pendiente de ejecución en Actions y aceptación del titular.** Fase 3 no autorizada.
 
 ## Checklist y compuertas
 
 - [x] **Fase 0: documentación y memoria.** Especificación funcional, arquitectura, contrato HTTP/SQL, procedimiento de firma, estado y dos guías de agentes sincronizadas. No se generaron fuentes, workflow, APK ni credenciales.
-- [ ] **Fase 1: esqueleto Android y CI/CD.** Implementación y validación local terminadas. La casilla de cierre queda abierta hasta verificar un run real en Actions con el APK firmado y su `.sha256`.
-- [ ] **Fase 2: lógica Android.** Requiere cierre de Fase 1 y nueva aprobación. Implementar SAF, verificación de estabilidad, hash, trabajo periódico/manual, foreground, OkHttp y diagnóstico. Salida: pruebas con ficheros sintéticos, red interrumpida, concesión revocada y límites de Android 14/15. Actualizar memoria y pedir paso a Fase 3.
+- [x] **Fase 1: esqueleto Android y CI/CD.** Run de release en `main` verde, APK y `.sha256` generados y huella verificada según confirmación expresa del titular.
+- [ ] **Fase 2: lógica Android.** Cliente `1.1.0` (`versionCode = 2`) y pruebas implementados. La casilla de cierre queda pendiente de un run de esta revisión en API 34/35 y de la revisión del titular. No confundir el run anterior de Fase 1 con esta evidencia.
 - [ ] **Fase 3: backend y cierre del ciclo.** Requiere cierre de Fase 2 y nueva aprobación. Implementar los tres endpoints, autenticación, DDL, configuración de ejemplo, PostgreSQL con Compose, almacenamiento por dispositivo y correo asíncrono. Salida: demostrar idempotencia, integridad, manejo de fallos y recorrido Android-servidor; registrar evidencias o bloqueos y cerrar el ciclo inicial.
 
 **Fuera del ciclo:** Fase 4 opcional para panel Angular. No se planifica código de Messenger ni de WhatsApp Business.
@@ -33,6 +33,7 @@
 | D-06 | Solo Bash/Git Bash; prohibidos CMD y PowerShell. Sin Android Studio ni JDK local. Gradle instalado por `gradle/actions/setup-gradle@v4` en Actions, sin dependencia del JAR de wrapper. |
 | D-07 | Sideload con `dev.appmovilback.backup`, firma persistente y `versionCode` creciente. Distinguir la huella del certificado, el hash de cada APK y el de cada respaldo. Un artefacto de CI no es una URL estable para el manifiesto. |
 | D-08 | Cambio autorizado el 2026-12-28 antes de crear archivos de Fase 1: `androidx.work:work-runtime-ktx:2.10.0` estable incluye la corrección de `onTimeout` de `dataSync`; Node.js `22.24.0` fija la línea 22 LTS mantenida para el futuro backend. Sustituyen WorkManager 2.9.1 y la línea 20 de Node, respectivamente. La prueba de cuota en API 35 sigue siendo obligatoria en Fase 2. |
+| D-09 | Separar calendario, transferencia única y entrega de telemetría: cancelar la transferencia no cancela futuros respaldos. Un 401 bloquea envíos hasta corregir la credencial y un 429 respeta `Retry-After`. Una negativa 413 se conserva separada de `last_confirmed_sha256`. |
 
 ## Evidencia de Fase 0
 
@@ -47,10 +48,17 @@
 - **Pipeline:** [android-release.yml](../.github/workflows/android-release.yml) prepara SDK 35, Temurin 17 y Gradle 8.9, comprueba debug sin Secrets y firma release con un JKS temporal. Exige coincidencia con `ANDROID_SIGNER_SHA256`; los únicos archivos publicables son `app-release.apk` y `app-release.apk.sha256`.
 - **Comprobado en Git Bash:** los dos pins precedieron a los archivos nuevos; las siete coordenadas de la app coinciden con la arquitectura. Se analizaron cinco XML, los seis permisos del manifiesto fuente, el launcher, el tipo del servicio y la correspondencia de IDs/recursos con ViewBinding. No es una prueba de AAPT, del manifiesto fusionado ni del renderizado en Android.
 - **Comprobado para CI:** YAML estructurado, `actionlint 1.7.7` y `bash -n` de los cuatro pasos de shell. Con bytes e informes sintéticos se comprobaron limpieza del temporal, error de build simulado, rechazo de alias ausente, Base64 inválido y huella ausente/distinta/múltiple; también la comparación válida y el checksum. Estos ensayos no ejecutaron Gradle ni el verificador criptográfico de Android.
-- **Pendiente:** este workspace no tiene repositorio Git ni remoto asociado. No hubo run de Actions, compilación local, APK de release, comprobación real del certificado ni instalación. No se crearon credenciales, no se configuraron Secrets y no se publicó nada.
+- **Cierre confirmado por el titular:** el workflow Release Android en `main` terminó correctamente y publicó `app-release.apk` y `app-release.apk.sha256` con huella verificada. La confirmación no incluía URL/ID del run, SHA del commit ni el digest literal; no se atribuye al agente una descarga o verificación independiente del artefacto.
+
+## Evidencia de Fase 2
+
+- **Cliente:** [SafPermissionManager.kt](../android-app/app/src/main/java/dev/appmovilback/backup/SafPermissionManager.kt) gestiona consentimiento, concesión persistente y consultas SAF de solo lectura. [BackupScanner.kt](../android-app/app/src/main/java/dev/appmovilback/backup/BackupScanner.kt) comprueba estabilidad antes y después de copiar, deduplica por destino y limpia temporales privados. [ApiClient.kt](../android-app/app/src/main/java/dev/appmovilback/backup/ApiClient.kt) envía multipart por streaming, comprueba los recibos y separa la descarga del APK de la autenticación de la API. El diagnóstico permite configurar, seleccionar carpeta, ejecutar ahora, consultar actualización, abrir batería y desconectar.
+- **Persistencia y ejecución:** token protegido con Android Keystore; DataStore guarda la URI, acuses y eventos con ID estable (hasta 64 pendientes por destino). El disparador de 6 h y el botón manual comparten una transferencia única. Por encima de 50 000 000 bytes se solicita FGS `dataSync` antes de copiar; hay cancelación, presupuesto conservador y recuperación de temporales. No se modificó el contrato, no se implementó backend ni se usaron copias reales.
+- **Ejecutado localmente en Git Bash:** análisis sintáctico de 11 fuentes Kotlin, análisis de seis XML Android y cruce de los dos layouts con ViewBinding; se contrastaron los seis permisos, los tres endpoints, las tres partes multipart, los 12 pares estado/motivo y vectores sintéticos de hash y codificación de nombre. Se comprobaron APIs de las versiones publicadas, `actionlint 1.7.7`, `bash -n`, el rechazo del driver fuera de Actions y el rechazo de informes ausentes. Son comprobaciones estáticas y del driver, no pruebas de ejecución del cliente.
+- **Preparadas, no ejecutadas en esta sesión:** [7 pruebas JVM](../android-app/app/src/test/java/dev/appmovilback/backup/BackupScannerTest.kt), [4 pruebas instrumentadas de contrato/persistencia](../android-app/app/src/androidTest/java/dev/appmovilback/backup/ClientDeviceTest.kt) y [1 prueba instrumentada de plataforma](../android-app/app/src/androidTest/java/dev/appmovilback/backup/AndroidPlatformTest.kt), con un escenario distinto para cada API. Esta última exige revocación SAF en API 34 y parada por cuota del sistema con limpieza en API 35. El runner no acepta suites omitidas. No se ejecutó Gradle, JUnit, un emulador ni la firma de Fase 2 localmente. No hay un resultado de Actions para estos cambios que se haya comprobado en esta sesión.
 
 ## Próximo paso
 
-1. Publicar estos archivos en `main` del repositorio GitHub autorizado y habilitar Actions. Configurar los cuatro Secrets y la **variable pública** `ANDROID_SIGNER_SHA256` según [SETUP_KEYSTORE.md](SETUP_KEYSTORE.md). No compartir sus valores en el chat.
-2. Ejecutar **Actions > Release Android > Run workflow** desde `main`. Tras éxito, descargar el artefacto, extraer ambos archivos y comprobar la suma con `sha256sum --check app-release.apk.sha256` en Bash. Registrar aquí URL/ID del run, SHA del commit y checksum del APK verificado; solo entonces marcar el cierre de Fase 1.
-3. Esperar confirmación expresa del titular antes de iniciar la Fase 2. Un run verde no constituye esa autorización.
+1. Una vez publicada la revisión que contiene estos cambios, abrir **Actions > Release Android > Run workflow**, seleccionar esa revisión y activar **`platform_checks`**. Ese modo ejecuta la matriz en AVD desechables: no usa Secrets de firma, no genera una release y conserva los informes XML por API. Una release ordinaria de `main` también exige pasar ambos niveles para su propio commit.
+2. Registrar aquí URL/ID, SHA del commit y resultado de ambas APIs; revisar fallos de compilación, ejecución o límites del dispositivo si los hay. No sustituir esta evidencia por el run verde de Fase 1. La prueba contra el backend real corresponde a la integración posterior, no a estas fixtures.
+3. **Detenerse para revisión del titular.** Ni la implementación ni un run verde autorizan por sí mismos iniciar la Fase 3.

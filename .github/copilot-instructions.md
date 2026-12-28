@@ -7,7 +7,7 @@ Este monorepo conserva en un backend propio los `msgstore*.crypt14` y `msgstore*
 1. **En cada tarea, leer primero [docs/STATUS.md](../docs/STATUS.md)**. Identificar fase, autorización, decisiones pendientes y último resultado comprobado. No inferir aprobación por tener una especificación o una fase anterior completada.
 2. **SDD:** ningún código, prueba, migración, workflow ni cambio de comportamiento sin especificación previa en `docs/`. Consultar [docs/SPEC.md](../docs/SPEC.md), [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) y [docs/API_CONTRACT.md](../docs/API_CONTRACT.md). Si hay contradicción con un requisito fijado, documentar la propuesta y pedir aprobación antes de alterarlo.
 3. Trabajar solo en la fase autorizada. **En cada tarea, actualizar `docs/STATUS.md`** con cambios, comprobaciones realmente ejecutadas, límites, bloqueos y próximo paso. Al cerrar cada fase, sincronizar `AGENTS.md`, `.github/copilot-instructions.md` y `docs/STATUS.md`; detenerse y pedir confirmación expresa antes de la siguiente.
-4. **Punto de relevo:** Fase 0 aprobada; esqueleto Android y workflow de Fase 1 implementados. Falta el primer run firmado en Actions y la comprobación de sus artefactos; este workspace no tenía remoto al hacer el relevo. No iniciar Fase 2 sin esa evidencia y una nueva confirmación del titular. Fase 3 sigue sin autorización.
+4. **Punto de relevo:** Fases 0 y 1 cerradas y aprobadas; el titular confirmó el run firmado de Fase 1 en `main`. Fase 2 Android implementada (`1.1.0`, código `2`), pendiente de matriz API 34/35 en Actions y revisión. Para verificar sin publicar release, usar `platform_checks`. No iniciar Fase 3 sin la revisión y una nueva autorización expresa.
 
 ## Entorno y stack
 

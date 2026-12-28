@@ -2,6 +2,11 @@ name: Release Android
 
 on:
   workflow_dispatch:
+    inputs:
+      platform_checks:
+        description: Validar Fase 2 en Android 14/15 sin firmar ni publicar release
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['android-app/**']
@@ -11,7 +16,8 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.platform_checks
+    needs: platform
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -44,8 +50,8 @@ jobs:
           set -euo pipefail
           "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' "build-tools;$BUILD_TOOLS_VERSION"
 
-      - name: Comprobar debug sin credenciales de release
-        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache
+      - name: Probar el cliente y compilar debug sin credenciales de release
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-configuration-cache
 
       - name: Compilar y firmar release
         env:
@@ -98,3 +104,39 @@ jobs:
             android-app/app/build/outputs/apk/release/app-release.apk.sha256
           if-no-files-found: error
           compression-level: 0
+
+  platform:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.platform_checks)
+    name: Pruebas Android API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Ejecutar pruebas JVM e instrumentadas en AVD desechable
+        shell: bash
+        working-directory: android-app
+        env:
+          ANDROID_API: ${{ matrix.api }}
+        run: bash ci/platform-check.sh
+      - name: Conservar resultados de pruebas
+        if: always() && inputs.platform_checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-api-${{ matrix.api }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            android-app/app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
+            android-app/app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn

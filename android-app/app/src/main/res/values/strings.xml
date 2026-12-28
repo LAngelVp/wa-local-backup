@@ -5,4 +5,52 @@
     <string name="version_format">%1$s (%2$d)</string>
     <string name="app_settings">Ajustes de la aplicación</string>
     <string name="settings_unavailable">No se pudieron abrir los ajustes de la aplicación.</string>
+    <string name="backup_channel">Transferencias de respaldo</string>
+    <string name="backup_in_progress">Respaldo en curso</string>
+    <string name="destination_label">Destino del respaldo</string>
+    <string name="configure">Configurar destino</string>
+    <string name="server_hint">Origen HTTPS del servidor</string>
+    <string name="device_hint">UUID del dispositivo</string>
+    <string name="token_hint">Token del dispositivo</string>
+    <string name="releases_hint">Origen HTTPS del APK (opcional)</string>
+    <string name="save_destination">Guardar destino</string>
+    <string name="invalid_configuration">Revisa los orígenes HTTPS, el UUID en minúsculas y el token de 43 caracteres.</string>
+    <string name="folder_label">Permiso de carpeta</string>
+    <string name="pick_tree">Seleccionar carpeta</string>
+    <string name="consent_title">Autorizar respaldo personal</string>
+    <string name="consent_message">Elige Databases de tu WhatsApp personal. Autorizas que se lean sus copias cifradas y se envíen a %1$s con el dispositivo %2$s, ahora o cada 6 horas cuando Android lo permita. Puedes desconectar el respaldo en cualquier momento.</string>
+    <string name="choose">Elegir carpeta</string>
+    <string name="unconfigured">Sin configurar</string>
+    <string name="no_folder">Sin carpeta autorizada</string>
+    <string name="readable">Lectura autorizada</string>
+    <string name="revoked">Permiso revocado. Vuelve a seleccionar la carpeta.</string>
+    <string name="unavailable_tree">El proveedor no permite comprobar la carpeta en este momento.</string>
+    <string name="folder_rejected">No se pudo autorizar esa carpeta. Elige Databases de WhatsApp personal.</string>
+    <string name="last_file_label">Último archivo detectado</string>
+    <string name="last_hash_label">Último SHA-256 confirmado</string>
+    <string name="last_state_label">Último resultado</string>
+    <string name="no_value">Sin registro</string>
+    <string name="run_now">Ejecutar respaldo ahora</string>
+    <string name="queued">Respaldo encolado. Se ejecutará cuando haya conexión.</string>
+    <string name="auth_blocked">Credencial rechazada. Configura de nuevo el destino.</string>
+    <string name="maintenance_label">Administración</string>
+    <string name="battery">Ajustes de batería</string>
+    <string name="disconnect">Desconectar respaldo</string>
+    <string name="disconnect_message">Se detendrá la programación y se liberará el permiso de lectura. Las copias del servidor no se modificarán.</string>
+    <string name="busy">Hay una operación en curso. Espera o cancela la transferencia activa.</string>
+    <string name="operation_error">No se pudo completar la operación.</string>
+    <string name="check_update">Buscar actualización</string>
+    <string name="no_update">No hay una versión posterior publicada.</string>
+    <string name="update_available">Actualización: %1$s (%2$d)</string>
+    <string name="update_origin">Descarga desde %1$s</string>
+    <string name="download_apk">Descargar APK</string>
+    <string name="export_finished">APK verificado y guardado. Puedes instalarlo manualmente desde Archivos.</string>
+    <string name="health_dropped">Eventos de salud descartados: %1$d</string>
+    <string name="result_detail">%1$s · %2$s</string>
+    <string-array name="health_reasons">
+        <item>Recepción confirmada</item><item>Los archivos ya están confirmados</item><item>No hay candidatos</item><item>Copia aún inestable</item>
+        <item>Acceso a la carpeta perdido</item><item>Lectura, espacio o ejecución interrumpida</item><item>Conexión no disponible</item>
+        <item>Credencial no válida</item><item>Fallo de integridad</item><item>Servidor no disponible o en espera</item>
+        <item>Android restringió la transferencia</item><item>Archivo o petición no admitidos</item>
+    </string-array>
 </resources>

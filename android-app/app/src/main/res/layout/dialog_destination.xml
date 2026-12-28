@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:importantForAutofill="noExcludeDescendants">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <EditText android:id="@+id/server" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/server_hint" android:inputType="textUri" android:singleLine="true" />
+        <EditText android:id="@+id/device_id" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/device_hint" android:inputType="textNoSuggestions" android:singleLine="true" android:maxLength="36" />
+        <EditText android:id="@+id/token" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/token_hint" android:inputType="textPassword" android:singleLine="true" android:saveEnabled="false" />
+        <EditText android:id="@+id/releases" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:hint="@string/releases_hint" android:inputType="textUri" android:singleLine="true" />
+    </LinearLayout>
+</ScrollView>

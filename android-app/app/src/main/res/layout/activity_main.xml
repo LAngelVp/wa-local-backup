@@ -49,11 +49,30 @@
             android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
             android:textColor="?attr/colorOnSurface" />
 
+        <TextView style="@style/DiagnosticLabel" android:text="@string/destination_label" />
+        <TextView android:id="@+id/destination" style="@style/DiagnosticValue" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/configure" style="@style/DiagnosticAction" android:text="@string/configure" />
+
+        <TextView style="@style/DiagnosticLabel" android:text="@string/folder_label" />
+        <TextView android:id="@+id/permission" style="@style/DiagnosticValue" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/pick_tree" style="@style/DiagnosticAction" android:text="@string/pick_tree" />
+
+        <TextView style="@style/DiagnosticLabel" android:text="@string/last_file_label" />
+        <TextView android:id="@+id/last_file" style="@style/DiagnosticValue" />
+        <TextView style="@style/DiagnosticLabel" android:text="@string/last_hash_label" />
+        <TextView android:id="@+id/last_hash" style="@style/DiagnosticValue" android:fontFamily="monospace" android:textIsSelectable="true" />
+        <TextView style="@style/DiagnosticLabel" android:text="@string/last_state_label" />
+        <TextView android:id="@+id/last_state" style="@style/DiagnosticValue" android:accessibilityLiveRegion="polite" />
+        <TextView android:id="@+id/dropped_events" style="@style/DiagnosticValue" android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/run_now" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/run_now" />
+
+        <TextView style="@style/DiagnosticLabel" android:text="@string/maintenance_label" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/check_update" style="@style/DiagnosticAction" android:text="@string/check_update" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/battery" style="@style/DiagnosticAction" android:text="@string/battery" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/app_settings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            style="@style/DiagnosticAction"
             android:text="@string/app_settings" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/disconnect" style="@style/DiagnosticAction" android:text="@string/disconnect" />
     </LinearLayout>
 </ScrollView>
