@@ -1,6 +1,6 @@
 # Estado del monorepo
 
-**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. Fase 2 implementada; el titular confirmó el arranque de `phase2` en API 34/35. Falta validar en Actions el sembrado corregido del fixture y la instrumentación, y revisar la fase.** Fase 3 no autorizada.
+**Actualizado:** 2026-12-28. **Fases 0 y 1 cerradas y aprobadas. En API 34 y 35 pasaron las cuatro pruebas de `ClientDeviceTest`; queda pendiente `realPickerPermissionAndPlatformStop` y la revisión de Fase 2.** Fase 3 no autorizada.
 
 ## Checklist y compuertas
 
@@ -70,10 +70,15 @@ Se comparó esa rama antes y después y se revisaron las 11 fuentes Kotlin de Fa
 
 **Fixture en API 34/35:** después de arrancar ambos AVD, Actions denegó la escritura del `msgstore-fixture.db.crypt15` sintético en `/sdcard/Android/media/…` (`Operation not permitted`), según el titular. El driver conserva la carpeta que acepta el selector de producción. Solo en el AVD depurable, sin WhatsApp y con usuario Android 0, usa `adb root` para crear el fixture en el almacenamiento subyacente `/data/media/0` (3 bytes en API 34; 805306368 bytes en API 35). Después ejecuta `adb unroot` y exige UID `2000` antes de la instrumentación. La app y el test siguen usando el permiso SAF real, sin root ni cambios Kotlin.
 
-Pasaron `bash -n android-app/ci/platform-check.sh` y `git diff --check`. Con dobles Bash de ADB se comprobaron las dos ramas y que el driver se detiene si no recupera UID `2000`. No se ejecutó el nuevo sembrado en un emulador local; su resultado real sigue pendiente en Actions.
+Pasaron `bash -n android-app/ci/platform-check.sh` y `git diff --check`. Con dobles Bash de ADB se comprobaron las dos ramas y que el driver se detiene si no recupera UID `2000`. No se ejecutó el nuevo sembrado en un emulador local.
+
+**Selector SAF:** el titular confirmó que ambos AVD llegaron a la instrumentación y pasaron 4/5 pruebas por API. La restante falló en el helper `click` de [AndroidPlatformTest.kt](../android-app/app/src/androidTest/java/dev/appmovilback/backup/AndroidPlatformTest.kt); el mensaje `Required value was null` no identifica cuál de sus cuatro llamadas agotó la espera. Una discrepancia comprobada: el test solo buscaba `action_menu_select` para elegir la carpeta, mientras que el pie del selector AOSP usa `android:id/button1` en Android 14 y 15.
+
+- **Ajuste del test:** espera por separado la pantalla de la app, su consentimiento, DocumentsUI y el permiso del sistema. Si la pista inicial no muestra `Databases`, abre el almacenamiento interno por el menú y recorre `Android/media/com.whatsapp/WhatsApp/Databases`. Distingue «Usar esta carpeta» de «Permitir» y comprueba la autoridad, el ID completo del árbol, la concesión persistida y el archivo sintético. Si falta un control, el error identifica el paso, el paquete y hasta 16 IDs visibles, sin volcar datos del formulario.
+- **Validación local:** sintaxis Kotlin analizada con Tree-sitter y `git diff --check` correctos. Se cotejaron las APIs de UI Automator `2.3.0`, los recursos AOSP 14/15 y las etiquetas EN/ES. La ruta coincide con el fixture de CI y las ramas de revocación y parada por cuota no cambiaron. No se compiló ni se ejecutó el test corregido localmente; el 4/5 corresponde al run anterior.
 
 ## Próximo paso
 
-1. Verificar en Actions el run del commit que corrige el sembrado: el selector SAF debe leer el fixture y la instrumentación debe pasar en ambas APIs. Para revisión manual sin publicar release, usar **`platform_checks`** sobre esa revisión.
+1. Verificar en Actions la revisión corregida del selector: debe conceder el árbol correcto y completar las cinco pruebas instrumentadas en ambas APIs. Para revisión manual sin publicar release, usar **`platform_checks`** sobre esa revisión.
 2. Registrar aquí URL/ID, SHA del commit y resultado de ambas APIs; revisar fallos de compilación, ejecución o límites del dispositivo si los hay. No sustituir esta evidencia por el run verde de Fase 1. La prueba contra el backend real corresponde a la integración posterior, no a estas fixtures.
 3. **Detenerse para revisión del titular.** Ni la implementación ni un run verde autorizan por sí mismos iniciar la Fase 3.
