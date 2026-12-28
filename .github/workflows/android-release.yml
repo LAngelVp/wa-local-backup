@@ -109,7 +109,7 @@ jobs:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.platform_checks)
     name: Pruebas Android API ${{ matrix.api }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -125,7 +125,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Ejecutar pruebas JVM e instrumentadas en AVD desechable
+      - name: Ejecutar pruebas JVM antes del AVD
+        shell: bash
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;34.0.0'
+          gradle :app:testDebugUnitTest --no-daemon --no-configuration-cache
+      - name: Arrancar AVD desechable y ejecutar pruebas instrumentadas
         shell: bash
         working-directory: android-app
         env:
